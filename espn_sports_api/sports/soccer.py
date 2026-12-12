@@ -175,13 +175,17 @@ class Soccer(BaseSport):
         params = {"dates": dates} if dates else None
         return client.get("soccer/all/scoreboard", params)
 
-    def table(self) -> dict[str, Any]:
+    def table(self, season: int | None = None) -> dict[str, Any]:
         """Get league table/standings.
+
+        Args:
+            season: Season start year (e.g., 2023 for 2023-24).
 
         Returns:
             League table data.
         """
-        return self.client.get_standings(f"soccer/{self.LEAGUE}/standings")
+        params = {"season": season} if season else None
+        return self.client.get_standings(f"soccer/{self.LEAGUE}/standings", params)
 
     def standings(
         self,
@@ -191,14 +195,13 @@ class Soccer(BaseSport):
         """Get league standings/table.
 
         Args:
-            season: Season year.
-            group: Standings group.
+            season: Season start year (e.g., 2023 for 2023-24).
+            group: Ignored, included for API compatibility.
 
         Returns:
             Standings data.
         """
-        # Soccer standings use a different API path
-        return self.table()
+        return self.table(season)
 
     def transfers(self) -> dict[str, Any]:
         """Get transfer news.

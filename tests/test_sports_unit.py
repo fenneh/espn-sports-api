@@ -492,6 +492,16 @@ class TestSoccerUnit:
         assert data == {"children": []}
 
     @responses.activate
+    def test_standings_forwards_season(self):
+        responses.add(
+            responses.GET,
+            f"{STANDINGS}/soccer/eng.1/standings",
+            json={"children": []},
+        )
+        Soccer(league="epl").standings(season=2023)
+        assert "season=2023" in responses.calls[0].request.url
+
+    @responses.activate
     def test_transfers(self):
         responses.add(
             responses.GET,
