@@ -68,17 +68,28 @@ class TestBaseSportMethods:
         assert "team" in data
 
     @responses.activate
-    def test_standings_with_params(self):
-        responses.add(responses.GET, f"{BASE}/football/nfl/standings", json={"standings": []})
-        NFL().standings(season=2024, group="conference")
+    def test_standings_named_group_sets_level(self):
+        responses.add(responses.GET, f"{STANDINGS}/football/nfl/standings", json={})
+        NFL().standings(season=2024, group="division")
         url = responses.calls[0].request.url
         assert "season=2024" in url
-        assert "group=conference" in url
+        assert "level=3" in url
+        assert "group=" not in url
+
+    @responses.activate
+    def test_standings_numeric_group_filters(self):
+        responses.add(responses.GET, f"{STANDINGS}/football/nfl/standings", json={})
+        NFL().standings(group=8)
+        url = responses.calls[0].request.url
+        assert "group=8" in url
+        assert "level=" not in url
 
     @responses.activate
     def test_standings_no_params_omits_query_string(self):
         responses.add(
-            responses.GET, f"{BASE}/football/nfl/standings", json={"children": [{"name": "AFC"}]}
+            responses.GET,
+            f"{STANDINGS}/football/nfl/standings",
+            json={"children": [{"name": "AFC"}]},
         )
         data = NFL().standings()
         assert data["children"][0]["name"] == "AFC"

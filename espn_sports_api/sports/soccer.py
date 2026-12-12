@@ -186,7 +186,7 @@ class Soccer(BaseSport):
     def standings(
         self,
         season: int | None = None,
-        group: str | None = None,
+        group: str | int | None = None,
     ) -> dict[str, Any]:
         """Get league standings/table.
 

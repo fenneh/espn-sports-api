@@ -26,6 +26,7 @@ from espn_sports_api import (
 
 BASE = "https://site.api.espn.com/apis/site/v2/sports"
 CORE = "https://sports.core.api.espn.com/v2/sports"
+STANDINGS = "https://site.api.espn.com/apis/v2/sports"
 
 
 class TestNFLMethods:
@@ -427,17 +428,17 @@ class TestRacingMethods:
         assert "season=2024" in responses.calls[0].request.url
 
     @responses.activate
-    def test_standings_uses_site_api(self):
+    def test_standings_uses_standings_api(self):
         responses.add(
             responses.GET,
-            f"{BASE}/racing/f1/standings",
+            f"{STANDINGS}/racing/f1/standings",
             json={"driver": [{"name": "Verstappen"}]},
         )
         assert Racing().standings()["driver"][0]["name"] == "Verstappen"
 
     @responses.activate
     def test_standings_passes_season_param(self):
-        responses.add(responses.GET, f"{BASE}/racing/f1/standings", json={})
+        responses.add(responses.GET, f"{STANDINGS}/racing/f1/standings", json={})
         Racing().standings(season=2024)
         assert "season=2024" in responses.calls[0].request.url
 

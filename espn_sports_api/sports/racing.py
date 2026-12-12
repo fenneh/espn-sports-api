@@ -43,23 +43,6 @@ class Racing(BaseSport):
         params = {"season": season} if season else None
         return self.client.get_core(f"{self._core_endpoint()}/events", params)
 
-    def standings(
-        self,
-        season: int | None = None,
-        group: str | None = None,
-    ) -> dict[str, Any]:
-        """Get driver/constructor standings.
-
-        Args:
-            season: Season year.
-            group: Ignored, included for API compatibility.
-
-        Returns:
-            Standings data.
-        """
-        params = {"season": season} if season else None
-        return self.client.get(f"{self._endpoint()}/standings", params)
-
     def results(self, event_id: str) -> dict[str, Any]:
         """Get race results.
 

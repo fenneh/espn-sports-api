@@ -8,6 +8,8 @@ from typing import Any
 from ..client import ESPNClient
 from ..constants import SeasonType
 
+STANDINGS_LEVELS = {"league": 1, "conference": 2, "division": 3}
+
 
 class BaseSport:
     """Base class for sport-specific API access."""
@@ -144,23 +146,27 @@ class BaseSport:
     def standings(
         self,
         season: int | None = None,
-        group: str | None = None,
+        group: str | int | None = None,
     ) -> dict[str, Any]:
         """Get standings.
 
         Args:
             season: Season year.
-            group: Standings group (e.g., 'league', 'conference', 'division').
+            group: 'league', 'conference' or 'division' to set how deep the
+                standings are split, or a numeric group ID (e.g., 8 for the
+                AFC) to filter to one group.
 
         Returns:
             Standings data.
         """
-        params = {}
+        params: dict[str, Any] = {}
         if season:
             params["season"] = season
-        if group:
+        if group in STANDINGS_LEVELS:
+            params["level"] = STANDINGS_LEVELS[group]
+        elif group is not None:
             params["group"] = group
-        return self.client.get(f"{self._endpoint()}/standings", params or None)
+        return self.client.get_standings(f"{self._endpoint()}/standings", params or None)
 
     def event(self, event_id: str) -> dict[str, Any]:
         """Get event/game details.
