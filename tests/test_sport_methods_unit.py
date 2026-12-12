@@ -246,25 +246,27 @@ class TestNHLMethods:
 
 
 class TestWNBAMethods:
-    """WNBA uses _endpoint() not _core_endpoint() — no /leagues/ in path."""
+    """WNBA draft/transactions/leaders live under the core /leagues/ path."""
 
     @responses.activate
-    def test_draft_uses_endpoint_not_core_endpoint(self):
+    def test_draft_uses_core_endpoint(self):
         responses.add(
-            responses.GET, f"{CORE}/basketball/wnba/draft", json={"year": 2024, "picks": []}
+            responses.GET, f"{CORE}/basketball/leagues/wnba/draft", json={"year": 2024, "picks": []}
         )
         assert WNBA().draft()["year"] == 2024
 
     @responses.activate
     def test_draft_passes_year_param(self):
-        responses.add(responses.GET, f"{CORE}/basketball/wnba/draft", json={})
+        responses.add(responses.GET, f"{CORE}/basketball/leagues/wnba/draft", json={})
         WNBA().draft(year=2024)
         assert "year=2024" in responses.calls[0].request.url
 
     @responses.activate
     def test_leaders_without_category(self):
         responses.add(
-            responses.GET, f"{CORE}/basketball/wnba/leaders", json={"categories": ["points"]}
+            responses.GET,
+            f"{CORE}/basketball/leagues/wnba/leaders",
+            json={"categories": ["points"]},
         )
         assert WNBA().leaders()["categories"] == ["points"]
 
@@ -272,19 +274,21 @@ class TestWNBAMethods:
     def test_leaders_with_category(self):
         responses.add(
             responses.GET,
-            f"{CORE}/basketball/wnba/leaders/points",
+            f"{CORE}/basketball/leagues/wnba/leaders/points",
             json={"leaders": [{"name": "Clark"}]},
         )
         assert WNBA().leaders(category="points")["leaders"][0]["name"] == "Clark"
 
     @responses.activate
     def test_transactions(self):
-        responses.add(responses.GET, f"{CORE}/basketball/wnba/transactions", json={"count": 2})
+        responses.add(
+            responses.GET, f"{CORE}/basketball/leagues/wnba/transactions", json={"count": 2}
+        )
         assert WNBA().transactions()["count"] == 2
 
     @responses.activate
     def test_transactions_forwards_limit(self):
-        responses.add(responses.GET, f"{CORE}/basketball/wnba/transactions", json={})
+        responses.add(responses.GET, f"{CORE}/basketball/leagues/wnba/transactions", json={})
         WNBA().transactions(limit=15)
         assert "limit=15" in responses.calls[0].request.url
 

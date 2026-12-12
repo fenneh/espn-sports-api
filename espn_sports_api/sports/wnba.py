@@ -23,21 +23,7 @@ class WNBA(BaseSport):
             Draft data.
         """
         params = {"year": year} if year else None
-        return self.client.get_core(f"{self._endpoint()}/draft", params)
-
-    def leaders(self, category: str | None = None) -> dict[str, Any]:
-        """Get statistical leaders.
-
-        Args:
-            category: Stat category.
-
-        Returns:
-            Leaders data.
-        """
-        endpoint = f"{self._endpoint()}/leaders"
-        if category:
-            endpoint = f"{endpoint}/{category}"
-        return self.client.get_core(endpoint)
+        return self.client.get_core(f"{self._core_endpoint()}/draft", params)
 
     def transactions(self, limit: int | None = None) -> dict[str, Any]:
         """Get transactions.
@@ -49,4 +35,4 @@ class WNBA(BaseSport):
             Transaction data.
         """
         params = {"limit": limit} if limit else None
-        return self.client.get_core(f"{self._endpoint()}/transactions", params)
+        return self.client.get_core(f"{self._core_endpoint()}/transactions", params)
