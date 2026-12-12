@@ -117,18 +117,29 @@ class BaseSport:
         """
         return self.client.get(f"{self._endpoint()}/teams/{team_id}/roster")
 
-    def team_schedule(self, team_id: str, season: int | None = None) -> dict[str, Any]:
+    def team_schedule(
+        self,
+        team_id: str,
+        season: int | None = None,
+        *,
+        seasontype: int | SeasonType | None = None,
+    ) -> dict[str, Any]:
         """Get team schedule.
 
         Args:
             team_id: Team ID or abbreviation.
             season: Season year.
+            seasontype: Season type (1=preseason, 2=regular, 3=postseason).
 
         Returns:
             Schedule data.
         """
-        params = {"season": season} if season else None
-        return self.client.get(f"{self._endpoint()}/teams/{team_id}/schedule", params)
+        params = {}
+        if season:
+            params["season"] = season
+        if seasontype is not None:
+            params["seasontype"] = int(seasontype)
+        return self.client.get(f"{self._endpoint()}/teams/{team_id}/schedule", params or None)
 
     def standings(
         self,

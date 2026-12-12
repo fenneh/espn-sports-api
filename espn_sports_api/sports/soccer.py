@@ -135,6 +135,8 @@ class Soccer(BaseSport):
         team_id: str,
         season: int | None = None,
         fixtures: bool = False,
+        *,
+        seasontype: int | None = None,
     ) -> dict[str, Any]:
         """Get team schedule.
 
@@ -142,6 +144,7 @@ class Soccer(BaseSport):
             team_id: Team ID.
             season: Season year.
             fixtures: If True, get upcoming fixtures. If False, get results.
+            seasontype: ESPN season type ID.
 
         Returns:
             Schedule data.
@@ -151,6 +154,8 @@ class Soccer(BaseSport):
             params["season"] = season
         if fixtures:
             params["fixture"] = "true"
+        if seasontype is not None:
+            params["seasontype"] = int(seasontype)
         # Soccer uses 'all' league for team schedules
         return self.client.get(f"soccer/all/teams/{team_id}/schedule", params or None)
 

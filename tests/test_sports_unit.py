@@ -245,6 +245,18 @@ class TestBaseSportMethods:
         assert "season=2024" in responses.calls[0].request.url
 
     @responses.activate
+    def test_team_schedule_with_seasontype(self):
+        responses.add(
+            responses.GET,
+            f"{BASE}/football/nfl/teams/ne/schedule",
+            json={"events": []},
+        )
+        NFL().team_schedule("ne", season=2024, seasontype=SeasonType.POSTSEASON)
+        url = responses.calls[0].request.url
+        assert "season=2024" in url
+        assert "seasontype=3" in url
+
+    @responses.activate
     def test_event(self):
         responses.add(
             responses.GET,
