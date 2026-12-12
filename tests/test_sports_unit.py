@@ -603,11 +603,19 @@ class TestCFLUnit:
     def test_grey_cup(self):
         responses.add(
             responses.GET,
-            f"{BASE}/football/cfl/rankings",
-            json={"rankings": []},
+            f"{BASE}/football/cfl/scoreboard",
+            json={
+                "events": [
+                    {"id": "final", "date": "2022-11-20T23:00Z"},
+                    {"id": "semi", "date": "2022-11-06T18:00Z"},
+                ]
+            },
         )
-        data = CFL().grey_cup()
-        assert data == {"rankings": []}
+        data = CFL().grey_cup(season=2022)
+        assert [e["id"] for e in data["events"]] == ["final"]
+        url = responses.calls[0].request.url
+        assert "seasontype=3" in url
+        assert "season=2022" in url
 
 
 class TestBaseSportInheritedMethods:

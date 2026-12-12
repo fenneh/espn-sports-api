@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..constants import SeasonType
 from .base import BaseSport
 
 
@@ -13,10 +14,15 @@ class CFL(BaseSport):
     SPORT = "football"
     LEAGUE = "cfl"
 
-    def grey_cup(self) -> dict[str, Any]:
-        """Get Grey Cup championship information.
+    def grey_cup(self, season: int | None = None) -> dict[str, Any]:
+        """Get the Grey Cup, the last game of the CFL postseason.
+
+        Args:
+            season: Season year. Defaults to the latest season ESPN has.
 
         Returns:
-            Grey Cup data.
+            Postseason scoreboard data with events narrowed to the Grey Cup.
         """
-        return self.client.get(f"{self._endpoint()}/rankings")
+        data = self.scoreboard(season=season, seasontype=SeasonType.POSTSEASON)
+        events = sorted(data.get("events", []), key=lambda e: e.get("date", ""))
+        return {**data, "events": events[-1:]}
