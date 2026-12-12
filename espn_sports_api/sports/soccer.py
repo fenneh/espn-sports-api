@@ -159,8 +159,7 @@ class Soccer(BaseSport):
         # Soccer uses 'all' league for team schedules
         return self.client.get(f"soccer/all/teams/{team_id}/schedule", params or None)
 
-    @staticmethod
-    def all_leagues_scoreboard(dates: str | None = None) -> dict[str, Any]:
+    def all_leagues_scoreboard(self, dates: str | None = None) -> dict[str, Any]:
         """Get scoreboard across all leagues.
 
         Args:
@@ -169,11 +168,8 @@ class Soccer(BaseSport):
         Returns:
             Scoreboard data from all leagues.
         """
-        from ..client import ESPNClient
-
-        client = ESPNClient()
         params = {"dates": dates} if dates else None
-        return client.get("soccer/all/scoreboard", params)
+        return self.client.get("soccer/all/scoreboard", params)
 
     def table(self, season: int | None = None) -> dict[str, Any]:
         """Get league table/standings.

@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import responses
 
-from espn_sports_api import CFL, NCAAB, NCAAF, NFL, XFL, SeasonType, Soccer
+from espn_sports_api import CFL, NCAAB, NCAAF, NFL, XFL, ESPNClient, SeasonType, Soccer
 from espn_sports_api.constants import NCAABConference, NCAAFConference
 from espn_sports_api.sports.college import _resolve_conference
 
@@ -566,8 +566,9 @@ class TestSoccerUnit:
             f"{BASE}/soccer/all/scoreboard",
             json={"events": []},
         )
-        data = Soccer.all_leagues_scoreboard(dates="20241201")
+        data = Soccer().all_leagues_scoreboard(dates="20241201")
         assert data == {"events": []}
+        assert "dates=20241201" in responses.calls[0].request.url
 
     @responses.activate
     def test_all_leagues_scoreboard_no_dates(self):
@@ -576,8 +577,20 @@ class TestSoccerUnit:
             f"{BASE}/soccer/all/scoreboard",
             json={"events": []},
         )
-        data = Soccer.all_leagues_scoreboard()
+        data = Soccer().all_leagues_scoreboard()
         assert data == {"events": []}
+
+    @responses.activate
+    def test_all_leagues_scoreboard_uses_own_client(self):
+        responses.add(
+            responses.GET,
+            f"{BASE}/soccer/all/scoreboard",
+            json={"events": []},
+        )
+        soccer = Soccer(client=ESPNClient(cache_ttl=60))
+        soccer.all_leagues_scoreboard()
+        soccer.all_leagues_scoreboard()
+        assert len(responses.calls) == 1
 
     def test_available_leagues(self):
         leagues = Soccer.available_leagues()

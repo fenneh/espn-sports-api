@@ -227,7 +227,7 @@ print(Soccer.available_leagues())
 print(Soccer.list_leagues("eng"))  # English leagues only
 
 # Cross-league scoreboard
-all_scores = Soccer.all_leagues_scoreboard(dates="20240115")
+all_scores = Soccer().all_leagues_scoreboard(dates="20240115")
 ```
 
 ## Racing
