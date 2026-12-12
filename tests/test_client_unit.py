@@ -220,6 +220,28 @@ class TestRetryBehavior:
         assert len(responses.calls) == 2
 
     @responses.activate
+    def test_exhausted_retries_raise_server_error(self):
+        url = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams"
+        responses.add(responses.GET, url, json={}, status=503)
+
+        client = ESPNClient(retries=1)
+        client.session.get_adapter(url).max_retries.backoff_factor = 0
+        with pytest.raises(ESPNServerError) as exc_info:
+            client.get("football/nfl/teams")
+        assert exc_info.value.status_code == 503
+        assert len(responses.calls) == 2
+
+    @responses.activate
+    def test_exhausted_retries_raise_rate_limit_error(self):
+        url = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams"
+        responses.add(responses.GET, url, json={}, status=429)
+
+        client = ESPNClient(retries=1)
+        client.session.get_adapter(url).max_retries.backoff_factor = 0
+        with pytest.raises(ESPNRateLimitError):
+            client.get("football/nfl/teams")
+
+    @responses.activate
     def test_no_retry_when_disabled(self):
         url = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams"
         responses.add(responses.GET, url, json={}, status=500)

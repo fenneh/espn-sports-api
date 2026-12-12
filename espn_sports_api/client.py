@@ -138,6 +138,7 @@ class ESPNClient:
                 backoff_factor=0.5,
                 status_forcelist=[429, 500, 502, 503, 504],
                 allowed_methods=["GET"],
+                raise_on_status=False,
             )
             adapter = HTTPAdapter(max_retries=retry_strategy)
             self.session.mount("https://", adapter)
