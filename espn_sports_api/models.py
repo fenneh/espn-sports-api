@@ -27,10 +27,11 @@ class Venue:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Venue":
         """Create Venue from API response dict."""
-        address = data.get("address", {})
+        address = data.get("address") or {}
+        venue_id = data.get("id")
         return cls(
-            id=str(data.get("id", "")),
-            name=data.get("fullName", data.get("name", "")),
+            id="" if venue_id is None else str(venue_id),
+            name=data.get("fullName") or data.get("name") or "",
             city=address.get("city", ""),
             state=address.get("state", ""),
             country=address.get("country", ""),
@@ -80,7 +81,7 @@ class Weather:
         """Create Weather from API response dict."""
         return cls(
             temperature=data.get("temperature", 0),
-            conditions=data.get("displayValue", data.get("conditionId", "")),
+            conditions=data.get("displayValue") or data.get("conditionId") or "",
             high_temp=data.get("highTemperature"),
             low_temp=data.get("lowTemperature"),
         )
@@ -107,17 +108,18 @@ class Injury:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Injury":
         """Create Injury from API response dict."""
-        athlete = data.get("athlete", {})
-        details = data.get("details", {})
+        athlete = data.get("athlete") or {}
+        details = data.get("details") or {}
+        athlete_id = athlete.get("id")
         return cls(
-            athlete_id=str(athlete.get("id", "")),
+            athlete_id="" if athlete_id is None else str(athlete_id),
             athlete_name=athlete.get("displayName", ""),
-            team=athlete.get("team", {}).get("displayName", ""),
-            position=athlete.get("position", {}).get("abbreviation", ""),
+            team=(athlete.get("team") or {}).get("displayName", ""),
+            position=(athlete.get("position") or {}).get("abbreviation", ""),
             status=data.get("status", ""),
             injury_type=details.get("type", ""),
             body_part=details.get("location", ""),
-            description=data.get("longComment", data.get("shortComment", "")),
+            description=data.get("longComment") or data.get("shortComment") or "",
             return_date=details.get("returnDate"),
         )
 
@@ -140,13 +142,14 @@ class Transaction:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Transaction":
         """Create Transaction from API response dict."""
+        txn_id = data.get("id")
         return cls(
-            id=str(data.get("id", "")),
+            id="" if txn_id is None else str(txn_id),
             date=data.get("date", ""),
-            transaction_type=data.get("type", {}).get("text", ""),
+            transaction_type=(data.get("type") or {}).get("text", ""),
             description=data.get("description", ""),
-            team=data.get("team", {}).get("displayName", ""),
-            athlete_name=data.get("athlete", {}).get("displayName"),
+            team=(data.get("team") or {}).get("displayName", ""),
+            athlete_name=(data.get("athlete") or {}).get("displayName"),
         )
 
 
@@ -177,11 +180,12 @@ class Athlete:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Athlete":
         """Create Athlete from API response dict."""
-        birthplace = data.get("birthPlace", {})
+        birthplace = data.get("birthPlace")
         bp_str = ""
-        if birthplace:
-            state_or_country = birthplace.get("state", birthplace.get("country", ""))
-            bp_str = f"{birthplace.get('city', '')}, {state_or_country}"
+        if isinstance(birthplace, dict):
+            city = birthplace.get("city") or ""
+            state_or_country = birthplace.get("state") or birthplace.get("country") or ""
+            bp_str = ", ".join(part for part in (city, state_or_country) if part)
 
         position_data = data.get("position")
         position = position_data.get("abbreviation") if isinstance(position_data, dict) else None
@@ -195,9 +199,13 @@ class Athlete:
         experience_data = data.get("experience")
         experience = experience_data.get("years") if isinstance(experience_data, dict) else None
 
+        headshot_data = data.get("headshot")
+        headshot_url = headshot_data.get("href") if isinstance(headshot_data, dict) else None
+
+        athlete_id = data.get("id")
         return cls(
-            id=str(data.get("id", "")),
-            name=data.get("displayName", data.get("fullName", "")),
+            id="" if athlete_id is None else str(athlete_id),
+            name=data.get("displayName") or data.get("fullName") or "",
             first_name=data.get("firstName", ""),
             last_name=data.get("lastName", ""),
             jersey=data.get("jersey"),
@@ -209,7 +217,7 @@ class Athlete:
             college=college,
             birthplace=bp_str or None,
             experience=experience,
-            headshot_url=data.get("headshot", {}).get("href"),
+            headshot_url=headshot_url,
         )
 
 
@@ -235,20 +243,21 @@ class Team:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Team":
         """Create Team from API response dict."""
-        logos = data.get("logos", [])
-        logo_url = logos[0].get("href") if logos else None
+        logos = data.get("logos") or []
+        logo_url = logos[0].get("href") if logos and isinstance(logos[0], dict) else None
 
         record = ""
-        record_items = data.get("record", {}).get("items", [])
-        if record_items:
+        record_items = (data.get("record") or {}).get("items") or []
+        if record_items and isinstance(record_items[0], dict):
             record = record_items[0].get("summary", "")
 
+        team_id = data.get("id")
         return cls(
-            id=str(data.get("id", "")),
+            id="" if team_id is None else str(team_id),
             name=data.get("displayName", ""),
             abbreviation=data.get("abbreviation", ""),
             location=data.get("location", ""),
-            nickname=data.get("nickname", data.get("name", "")),
+            nickname=data.get("nickname") or data.get("name") or "",
             color=data.get("color", ""),
             alternate_color=data.get("alternateColor", ""),
             logo_url=logo_url,
@@ -266,21 +275,20 @@ def parse_injuries(response: dict[str, Any]) -> list[Injury]:
     Returns:
         List of Injury objects.
     """
-    items = response.get("items", [])
+    items = response.get("items")
     if items:
         return [Injury.from_dict(item) for item in items]
 
     # NFL/NBA injuries API returns nested structure: teams -> injuries
-    team_injuries = response.get("injuries", [])
+    team_injuries = response.get("injuries") or []
     result = []
     for team_data in team_injuries:
         team_name = team_data.get("displayName", "")
-        for injury in team_data.get("injuries", []):
-            # Inject team name if athlete doesn't have it
-            athlete = injury.get("athlete", {})
-            if not athlete.get("team"):
-                athlete["team"] = {"displayName": team_name}
-            result.append(Injury.from_dict(injury))
+        for injury in team_data.get("injuries") or []:
+            parsed = Injury.from_dict(injury)
+            if not parsed.team and team_name:
+                parsed.team = team_name
+            result.append(parsed)
     return result
 
 
@@ -293,7 +301,7 @@ def parse_transactions(response: dict[str, Any]) -> list[Transaction]:
     Returns:
         List of Transaction objects.
     """
-    items = response.get("items", response.get("transactions", []))
+    items = response.get("items") or response.get("transactions") or []
     return [Transaction.from_dict(item) for item in items]
 
 
@@ -306,7 +314,7 @@ def parse_venues(response: dict[str, Any]) -> list[Venue]:
     Returns:
         List of Venue objects.
     """
-    items = response.get("items", response.get("venues", []))
+    items = response.get("items") or response.get("venues") or []
     return [Venue.from_dict(item) for item in items]
 
 
@@ -319,7 +327,7 @@ def parse_athletes(response: dict[str, Any]) -> list[Athlete]:
     Returns:
         List of Athlete objects.
     """
-    items = response.get("items", response.get("athletes", []))
+    items = response.get("items") or response.get("athletes") or []
     return [Athlete.from_dict(item) for item in items]
 
 
@@ -332,11 +340,12 @@ def parse_teams(response: dict[str, Any]) -> list[Team]:
     Returns:
         List of Team objects.
     """
-    sports = response.get("sports", [])
+    sports = response.get("sports") or []
     teams = []
     for sport in sports:
-        for league in sport.get("leagues", []):
-            for team in league.get("teams", []):
-                team_data = team.get("team", team)
-                teams.append(Team.from_dict(team_data))
+        for league in sport.get("leagues") or []:
+            for team in league.get("teams") or []:
+                team_data = team.get("team", team) if isinstance(team, dict) else None
+                if isinstance(team_data, dict):
+                    teams.append(Team.from_dict(team_data))
     return teams

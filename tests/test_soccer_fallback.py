@@ -117,3 +117,27 @@ def test_other_primary_errors_are_not_retried_on_cdn():
         Soccer().on_date("20261010")
     assert error.value.status_code == 404
     assert len(responses.calls) == 1
+
+
+@responses.activate
+def test_invalid_fallback_payload_is_not_cached():
+    block_primary()
+    responses.get(CDN, json={})
+    add_scoreboard("20261010", {"events": [{"id": "1"}]})
+    soccer = Soccer(client=ESPNClient(cache_ttl=60, retries=0))
+    with pytest.raises(ESPNResponseError):
+        soccer.on_date("20261010")
+    assert soccer.on_date("20261010")["events"] == [{"id": "1"}]
+
+
+@responses.activate
+def test_fallback_handles_none_dates_param():
+    block_primary()
+    responses.get(
+        CDN,
+        json={"content": {"sbData": {"events": [{"id": "1"}]}}},
+        match=[matchers.query_param_matcher({"xhr": "1", "league": "eng.1"})],
+    )
+    client = ESPNClient(retries=0)
+    data = client.get("soccer/eng.1/scoreboard", params={"dates": None})
+    assert data["events"] == [{"id": "1"}]

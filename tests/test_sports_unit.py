@@ -176,6 +176,26 @@ class TestBaseSportMethods:
         assert len(data["events"]) == 3
 
     @responses.activate
+    def test_date_range_datetimes_include_end_date(self):
+        from datetime import date, datetime
+
+        responses.add(
+            responses.GET, f"{BASE}/football/nfl/scoreboard", json={"events": [{"id": "1"}]}
+        )
+        data = NFL().date_range(datetime(2024, 12, 1, 18, 0), datetime(2024, 12, 3, 9, 0))
+        assert [c.request.url for c in responses.calls] == [
+            f"{BASE}/football/nfl/scoreboard?dates=20241201",
+            f"{BASE}/football/nfl/scoreboard?dates=20241202",
+            f"{BASE}/football/nfl/scoreboard?dates=20241203",
+        ]
+        assert len(data["events"]) == 3
+
+        responses.calls.reset()
+        mixed = NFL().date_range(datetime(2024, 12, 1, 18, 0), date(2024, 12, 2))
+        assert len(responses.calls) == 2
+        assert len(mixed["events"]) == 2
+
+    @responses.activate
     def test_live_filters_in_progress(self):
         responses.add(
             responses.GET,
@@ -184,6 +204,8 @@ class TestBaseSportMethods:
                 "events": [
                     {"name": "live", "status": {"type": {"state": "in"}}},
                     {"name": "final", "status": {"type": {"state": "post"}}},
+                    {"name": "missing_status", "status": None},
+                    {"name": "missing_type", "status": {"type": None}},
                 ]
             },
         )

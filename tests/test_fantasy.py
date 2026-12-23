@@ -52,10 +52,13 @@ class TestFantasyClasses:
             swid="{TEST-SWID}",
             espn_s2="TEST_S2_COOKIE",
         )
-        # Verify cookies were set
+        # Verify cookies were set and scoped to ESPN domain
         cookies = league.client.session.cookies
         assert cookies.get("SWID") == "{TEST-SWID}"
         assert cookies.get("espn_s2") == "TEST_S2_COOKIE"
+        domains = {c.name: c.domain for c in cookies}
+        assert domains["SWID"] == ".espn.com"
+        assert domains["espn_s2"] == ".espn.com"
 
     def test_fantasy_context_manager(self):
         """Test fantasy league as context manager."""

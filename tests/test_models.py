@@ -507,3 +507,74 @@ class TestAthleteOptionalDefaults:
         assert a.birthplace is None
         assert a.experience is None
         assert a.headshot_url is None
+
+    def test_birthplace_partial_fields_have_no_dangling_commas(self):
+        assert Athlete.from_dict({"id": "1", "birthPlace": {"city": "London"}}).birthplace == (
+            "London"
+        )
+        assert Athlete.from_dict({"id": "2", "birthPlace": {"country": "England"}}).birthplace == (
+            "England"
+        )
+        assert Athlete.from_dict({"id": "3", "birthPlace": {}}).birthplace is None
+        assert Athlete.from_dict({"id": "4", "birthPlace": None}).birthplace is None
+
+
+class TestModelsNullSafety:
+    def test_from_dict_with_explicit_none_nested_fields(self):
+        venue = Venue.from_dict({"id": None, "fullName": None, "name": "Arena", "address": None})
+        assert venue.id == ""
+        assert venue.name == "Arena"
+        assert venue.city == ""
+
+        weather = Weather.from_dict({"displayValue": None, "conditionId": "clear"})
+        assert weather.conditions == "clear"
+
+        injury = Injury.from_dict(
+            {"athlete": None, "details": None, "longComment": None, "shortComment": "Out"}
+        )
+        assert injury.athlete_id == ""
+        assert injury.description == "Out"
+
+        txn = Transaction.from_dict({"id": None, "type": None, "team": None, "athlete": None})
+        assert txn.id == ""
+        assert txn.transaction_type == ""
+        assert txn.athlete_name is None
+
+        athlete = Athlete.from_dict({"id": None, "headshot": None, "birthPlace": None})
+        assert athlete.id == ""
+        assert athlete.headshot_url is None
+
+        team = Team.from_dict({"id": None, "logos": None, "record": None})
+        assert team.id == ""
+        assert team.logo_url is None
+        assert team.record == ""
+
+    def test_parse_injuries_does_not_mutate_input_and_handles_missing_athlete(self):
+        payload = {
+            "injuries": [
+                {
+                    "displayName": "Kansas City Chiefs",
+                    "injuries": [
+                        {
+                            "athlete": {"id": "99", "displayName": "Player A"},
+                            "status": "Out",
+                        },
+                        {
+                            "athlete": None,
+                            "status": "Questionable",
+                        },
+                    ],
+                }
+            ]
+        }
+        injuries = parse_injuries(payload)
+        assert len(injuries) == 2
+        assert injuries[0].team == "Kansas City Chiefs"
+        assert injuries[1].team == "Kansas City Chiefs"
+        assert "team" not in payload["injuries"][0]["injuries"][0]["athlete"]
+
+    def test_parse_helpers_handle_none_items(self):
+        assert parse_transactions({"items": None}) == []
+        assert parse_venues({"items": None}) == []
+        assert parse_athletes({"items": None}) == []
+        assert parse_teams({"sports": None}) == []

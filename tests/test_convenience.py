@@ -218,3 +218,18 @@ class TestQuickScores:
         )
         data = quick_scores("mls")
         assert isinstance(data, dict)
+
+    @responses.activate
+    def test_quick_scores_closes_client_session(self):
+        from unittest.mock import patch
+
+        from espn_sports_api import NFL
+
+        responses.add(
+            responses.GET,
+            f"{BASE}/football/nfl/scoreboard",
+            json={"events": []},
+        )
+        with patch.object(NFL, "close", autospec=True) as mock_close:
+            quick_scores("nfl")
+            mock_close.assert_called_once()

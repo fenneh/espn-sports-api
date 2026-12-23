@@ -150,3 +150,39 @@ class TestOddsExtraction:
         """Test extraction from empty scoreboard."""
         all_odds = Odds.from_scoreboard({"events": []})
         assert all_odds == []
+
+    def test_from_event_handles_whitespace_details_and_null_nested_fields(self):
+        event = {
+            "id": "999",
+            "competitions": [
+                {
+                    "competitors": [
+                        {"homeAway": "home", "team": None},
+                        {"homeAway": "away", "team": {"displayName": "Away"}},
+                    ],
+                    "odds": [
+                        {
+                            "provider": None,
+                            "details": "   ",
+                            "spread": 0,
+                            "overUnder": None,
+                            "pointSpread": {"american": {"favorite": None, "underdog": None}},
+                            "moneyline": {"home": None, "away": {"close": 120}},
+                            "total": {"over": None, "under": None},
+                        }
+                    ],
+                }
+            ],
+        }
+        odds = Odds.from_event(event)
+        assert odds is not None
+        assert odds.home_team == ""
+        assert odds.away_team == "Away"
+        assert odds.spread is not None
+        assert odds.spread.favorite == ""
+        assert odds.spread.spread == 0.0
+        assert odds.spread.provider == "Unknown"
+        assert odds.moneyline is not None
+        assert odds.moneyline.home_odds == 0
+        assert odds.moneyline.away_odds == 120
+        assert odds.total is None

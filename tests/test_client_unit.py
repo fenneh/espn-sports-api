@@ -312,6 +312,29 @@ class TestClientAdditionalMethods:
         with pytest.raises(ESPNTimeoutError):
             client.get("football/nfl/teams")
 
+    @responses.activate
+    def test_request_exception_raises_api_error(self):
+        responses.add(
+            responses.GET,
+            "https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams",
+            body=requests.TooManyRedirects("too many redirects"),
+        )
+        client = ESPNClient(retries=0)
+        with pytest.raises(ESPNApiError):
+            client.get("football/nfl/teams")
+
+    @responses.activate
+    def test_leading_slash_endpoint_preserves_base_path(self):
+        responses.add(
+            responses.GET,
+            "https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams",
+            json={"sports": []},
+            status=200,
+        )
+        client = ESPNClient(retries=0)
+        data = client.get("/football/nfl/teams")
+        assert data == {"sports": []}
+
 
 class TestDiskCache:
     def test_disk_cache_expired_entry(self, tmp_path):
@@ -376,3 +399,31 @@ class TestDiskCache:
             rsps.add(responses.GET, url, json={"fresh": True}, status=200)
             data = client.get("football/nfl/teams")
             assert data["fresh"] is True
+
+    def test_disk_cache_non_dict_json_recovers(self, tmp_path):
+        import hashlib
+
+        cache_dir = tmp_path / "cache"
+        client = ESPNClient(cache_ttl=300, cache_dir=cache_dir, retries=0)
+
+        url = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams"
+        key = hashlib.md5(f"{url}:".encode()).hexdigest()
+        cache_file = cache_dir / f"{key}.json"
+        cache_file.write_text("null", encoding="utf-8")
+
+        with responses.RequestsMock() as rsps:
+            rsps.add(responses.GET, url, json={"fresh": True}, status=200)
+            data = client.get("football/nfl/teams")
+            assert data["fresh"] is True
+
+    def test_disk_cache_utf8_roundtrip(self, tmp_path):
+        cache_dir = tmp_path / "cache"
+        url = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams"
+
+        client1 = ESPNClient(cache_ttl=300, cache_dir=cache_dir, retries=0)
+        with responses.RequestsMock() as rsps:
+            rsps.add(responses.GET, url, json={"mvp": "Nikola Jokić"}, status=200)
+            assert client1.get("basketball/nba/teams") == {"mvp": "Nikola Jokić"}
+
+        client2 = ESPNClient(cache_ttl=300, cache_dir=cache_dir, retries=0)
+        assert client2.get("basketball/nba/teams") == {"mvp": "Nikola Jokić"}

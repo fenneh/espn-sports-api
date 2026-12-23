@@ -36,8 +36,8 @@ class FantasyLeague:
         self._owns_client = client is None
 
         if swid and espn_s2:
-            self.client.session.cookies.set("SWID", swid)
-            self.client.session.cookies.set("espn_s2", espn_s2)
+            self.client.session.cookies.set("SWID", swid, domain=".espn.com")
+            self.client.session.cookies.set("espn_s2", espn_s2, domain=".espn.com")
 
     def _endpoint(self, path: str = "") -> str:
         """Build fantasy API endpoint."""

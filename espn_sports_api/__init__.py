@@ -91,7 +91,8 @@ def quick_scores(sport: str = "nfl") -> dict[str, Any]:
     cls = sport_map.get(sport.lower())
     if cls is None:
         raise ValueError(f"Unknown sport: {sport}. Options: {', '.join(sport_map.keys())}")
-    return cls().today()
+    with cls() as api:
+        return api.today()
 
 
 try:

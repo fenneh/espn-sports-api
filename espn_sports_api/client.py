@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
+import tempfile
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -65,17 +67,22 @@ class Cache:
         # Check disk cache if enabled
         if self.cache_dir:
             cache_file = self.cache_dir / f"{key}.json"
-            if cache_file.exists():
-                try:
-                    with open(cache_file) as f:
-                        cached = json.load(f)
-                    if now - cached["timestamp"] < self.ttl:
-                        self._memory[key] = (cached["timestamp"], cached["data"])
-                        logger.debug("Cache hit (disk): %s", url)
-                        return cached["data"]
-                    cache_file.unlink()
-                except (json.JSONDecodeError, KeyError):
-                    cache_file.unlink(missing_ok=True)
+            try:
+                with open(cache_file, encoding="utf-8") as f:
+                    cached = json.load(f)
+                if not isinstance(cached, dict):
+                    raise TypeError("Cached entry must be a dict")
+                timestamp = cached["timestamp"]
+                data = cached["data"]
+                if now - timestamp < self.ttl:
+                    self._memory[key] = (timestamp, data)
+                    logger.debug("Cache hit (disk): %s", url)
+                    return data
+                cache_file.unlink(missing_ok=True)
+            except FileNotFoundError:
+                pass
+            except (json.JSONDecodeError, KeyError, TypeError, OSError):
+                cache_file.unlink(missing_ok=True)
 
         logger.debug("Cache miss: %s", url)
         return None
@@ -89,8 +96,15 @@ class Cache:
 
         if self.cache_dir:
             cache_file = self.cache_dir / f"{key}.json"
-            with open(cache_file, "w") as f:
-                json.dump({"timestamp": now, "data": data}, f)
+            fd, tmp_name = tempfile.mkstemp(dir=self.cache_dir, suffix=".tmp")
+            tmp_path = Path(tmp_name)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    json.dump({"timestamp": now, "data": data}, f)
+                os.replace(tmp_path, cache_file)
+            except BaseException:
+                tmp_path.unlink(missing_ok=True)
+                raise
 
     def clear(self) -> None:
         """Clear all cached data."""
@@ -98,7 +112,7 @@ class Cache:
 
         if self.cache_dir:
             for cache_file in self.cache_dir.glob("*.json"):
-                cache_file.unlink()
+                cache_file.unlink(missing_ok=True)
 
 
 class ESPNClient:
@@ -175,7 +189,7 @@ class ESPNClient:
             ESPNResponseError: If the response is not valid JSON.
             ESPNApiError: For other HTTP errors.
         """
-        url = urljoin(base_url, endpoint)
+        url = urljoin(base_url, endpoint.lstrip("/"))
 
         # Check cache first
         if use_cache and self._cache:
@@ -191,6 +205,8 @@ class ESPNClient:
             raise ESPNTimeoutError(f"Request timed out: {url}") from e
         except (requests.ConnectionError, ConnectionError) as e:
             raise ESPNApiError(f"Connection error: {url}") from e
+        except requests.RequestException as e:
+            raise ESPNApiError(f"Request failed: {url}: {e}") from e
 
         if not response.ok:
             self._raise_for_status(response)
@@ -245,11 +261,11 @@ class ESPNClient:
             logger.info("Soccer scoreboard blocked; using ESPN CDN for %s", parts[1])
             data = self._soccer_scoreboard(parts[1], params or {})
             if self._cache:
-                self._cache.set(urljoin(self.BASE_URL, endpoint), params, data)
+                self._cache.set(urljoin(self.BASE_URL, endpoint.lstrip("/")), params, data)
             return data
 
     def _soccer_scoreboard(self, league: str, params: dict) -> dict[str, Any]:
-        dates = params.get("dates", "")
+        dates = params.get("dates") or ""
         if "-" in dates:
             start, end = dates.split("-", 1)
             current = datetime.strptime(start, "%Y%m%d").date()
@@ -268,7 +284,7 @@ class ESPNClient:
         query.update({"xhr": "1", "league": league})
         if dates:
             query["date"] = dates
-        response = self._request(self.CDN_URL, "soccer/scoreboard", query)
+        response = self._request(self.CDN_URL, "soccer/scoreboard", query, use_cache=False)
         try:
             data = response["content"]["sbData"]
             if not isinstance(data, dict) or not isinstance(data["events"], list):

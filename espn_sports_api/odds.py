@@ -63,63 +63,65 @@ class Odds:
         Returns:
             GameOdds object or None if no odds available.
         """
-        competitions = event.get("competitions", [])
+        competitions = event.get("competitions") or []
         if not competitions:
             return None
 
         competition = competitions[0]
-        odds_list = competition.get("odds", [])
-        if not odds_list:
+        odds_list = competition.get("odds") or []
+        if not odds_list or not isinstance(odds_list[0], dict):
             return None
 
-        competitors = competition.get("competitors", [])
+        competitors = competition.get("competitors") or []
         home_team = ""
         away_team = ""
         for comp in competitors:
+            team_name = (comp.get("team") or {}).get("displayName", "")
             if comp.get("homeAway") == "home":
-                home_team = comp.get("team", {}).get("displayName", "")
+                home_team = team_name
             else:
-                away_team = comp.get("team", {}).get("displayName", "")
+                away_team = team_name
 
         odds_data = odds_list[0]
-        provider = odds_data.get("provider", {}).get("name", "Unknown")
+        provider = (odds_data.get("provider") or {}).get("name", "Unknown")
 
         spread = None
-        if "spread" in odds_data:
-            spread_val = odds_data.get("spread", 0)
-            ps = odds_data.get("pointSpread", {})
-            details = odds_data.get("details", "")
-            favorite = details.split()[0] if details else ""
-            ps_american = ps.get("american", {}) if ps else {}
+        if odds_data.get("spread") is not None:
+            spread_val = odds_data["spread"]
+            ps = odds_data.get("pointSpread") or {}
+            details = odds_data.get("details") or ""
+            details_parts = details.split()
+            favorite = details_parts[0] if details_parts else ""
+            ps_american = ps.get("american") or {}
             spread = Spread(
                 favorite=favorite,
-                spread=abs(float(spread_val)) if spread_val else 0,
-                favorite_odds=ps_american.get("favorite", {}).get("close", 0),
-                underdog_odds=ps_american.get("underdog", {}).get("close", 0),
+                spread=abs(float(spread_val)),
+                favorite_odds=(ps_american.get("favorite") or {}).get("close", 0),
+                underdog_odds=(ps_american.get("underdog") or {}).get("close", 0),
                 provider=provider,
             )
 
         moneyline = None
-        ml = odds_data.get("moneyline", {})
+        ml = odds_data.get("moneyline") or {}
         if ml:
-            home_ml = ml.get("home", {})
-            away_ml = ml.get("away", {})
+            home_ml = ml.get("home") or {}
+            away_ml = ml.get("away") or {}
             moneyline = Moneyline(
                 home_team=home_team,
                 away_team=away_team,
-                home_odds=home_ml.get("close", 0) if home_ml else 0,
-                away_odds=away_ml.get("close", 0) if away_ml else 0,
+                home_odds=home_ml.get("close", 0),
+                away_odds=away_ml.get("close", 0),
                 provider=provider,
             )
 
         total = None
-        if "overUnder" in odds_data:
-            ou = odds_data.get("overUnder", 0)
-            total_data = odds_data.get("total", {})
+        if odds_data.get("overUnder") is not None:
+            ou = odds_data["overUnder"]
+            total_data = odds_data.get("total") or {}
             total = Total(
-                over_under=float(ou) if ou else 0,
-                over_odds=total_data.get("over", {}).get("close", 0) if total_data else 0,
-                under_odds=total_data.get("under", {}).get("close", 0) if total_data else 0,
+                over_under=float(ou),
+                over_odds=(total_data.get("over") or {}).get("close", 0),
+                under_odds=(total_data.get("under") or {}).get("close", 0),
                 provider=provider,
             )
 

@@ -432,8 +432,12 @@ class BaseSport:
         """
         if isinstance(start, str):
             start = datetime.strptime(start, "%Y%m%d").date()
+        elif isinstance(start, datetime):
+            start = start.date()
         if isinstance(end, str):
             end = datetime.strptime(end, "%Y%m%d").date()
+        elif isinstance(end, datetime):
+            end = end.date()
 
         data: dict[str, Any] = {}
         events: list[Any] = []
@@ -458,7 +462,7 @@ class BaseSport:
         data = self.today()
         events = data.get("events", [])
         live_events = [
-            e for e in events if e.get("status", {}).get("type", {}).get("state") == "in"
+            e for e in events if ((e.get("status") or {}).get("type") or {}).get("state") == "in"
         ]
         return {**data, "events": live_events}
 
