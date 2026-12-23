@@ -1,0 +1,194 @@
+# espn-sports-api
+
+> Python 3.10+ client for ESPN's public sports APIs (`requests` only). No API key required for public endpoints; optional cookies for private fantasy leagues. Pure Python library (no CLI or HTTP server).
+
+## Install
+
+```bash
+uv add espn-sports-api
+# or
+pip install espn-sports-api
+```
+
+## Public exports
+
+Top-level exports (`from espn_sports_api import ...`):
+- Client & cache: `ESPNClient`, `Cache`
+- Sports: `NFL`, `NBA`, `MLB`, `NHL`, `Soccer`, `UFC`, `Golf`, `Racing`, `Tennis`, `NCAAF`, `NCAAB`, `WomensNCAAB`, `CollegeBaseball`, `WNBA`, `CFL`, `XFL`
+- Fantasy: `FantasyFootball`, `FantasyBasketball`, `FantasyBaseball`, `FantasyHockey`, `FantasyLeague`
+- Odds: `Odds`, `GameOdds`, `Spread`, `Moneyline`, `Total`
+- Models & parsers: `Venue`, `Broadcast`, `Weather`, `Injury`, `Transaction`, `Athlete`, `Team`, `parse_injuries`, `parse_transactions`, `parse_venues`, `parse_athletes`, `parse_teams`
+- Constants: `Conferences`, `NCAAFConference`, `NCAABConference`, `NFLDivision`, `NBAConference`, `MLBDivision`, `SeasonType`
+- Exceptions: `ESPNApiError`, `ESPNNotFoundError`, `ESPNRateLimitError`, `ESPNServerError`, `ESPNTimeoutError`, `ESPNResponseError`
+- Utility: `quick_scores`
+
+## Client & caching
+
+```python
+ESPNClient(
+    timeout: int = 30,
+    cache_ttl: int | None = None,      # None disables caching
+    cache_dir: Path | None = None,     # None = memory-only when cache_ttl is set
+    retries: int = 3,                  # GET retries on 429, 500, 502, 503, 504 (backoff 0.5s); 0 disables
+)
+```
+
+Supports context manager (`with ESPNClient(...) as client:`) and `client.close()`.
+
+Low-level HTTP methods (all return `dict[str, Any]`):
+- `client.get(endpoint, params=None)` -> `https://site.api.espn.com/apis/site/v2/sports/`
+  If a `soccer/<league>/scoreboard` call returns HTTP 403, retries via `https://cdn.espn.com/core/soccer/scoreboard` (`xhr=1`), validates `content.sbData.events`, and caches under the primary URL key. Non-403 errors raise normally; failed requests are never cached.
+- `client.get_standings(endpoint, params=None)` -> `https://site.api.espn.com/apis/v2/sports/`
+- `client.get_core(endpoint, params=None)` -> `https://sports.core.api.espn.com/v2/sports/`
+- `client.get_web(endpoint, params=None)` -> `https://site.web.api.espn.com/apis/common/v3/sports/`
+- `client.get_now(endpoint, params=None)` -> `https://now.core.api.espn.com/v1/`
+- `client.get_fantasy(endpoint, params=None)` -> `https://lm-api-reads.fantasy.espn.com/apis/v3/`
+- `client.get_gambit(endpoint, params=None)` -> `https://gambit-api.fantasy.espn.com/apis/v1/`
+- `client.clear_cache() -> None`
+
+`Cache(ttl: int = 300, cache_dir: Path | None = None)`:
+- `get(url, params=None) -> Any | None`
+- `set(url, params, data) -> None`
+- `clear() -> None`
+
+## Quick utility
+
+- `quick_scores(sport: str = "nfl") -> dict[str, Any]`
+  Returns `today()` scoreboard dict. Supported `sport` values (case-insensitive): `"nfl"`, `"nba"`, `"mlb"`, `"nhl"`, `"ncaaf"`, `"ncaab"`, `"wnba"`, `"mls"`, `"epl"`. Raises `ValueError` for unknown sports.
+
+## Common sport methods (`BaseSport`)
+
+All 16 sport classes inherit `BaseSport(client: ESPNClient | None = None)` and support `with Sport() as s:` / `s.close()` (only closes `client` if created internally). Every method returns a raw ESPN JSON `dict[str, Any]`.
+
+Scoreboards & dates:
+- `scoreboard(dates=None, limit=None, groups=None, calendar=False, season=None, seasontype=None, week=None)`
+  `dates` is `"YYYYMMDD"` (or `"YYYYMMDD-YYYYMMDD"` where supported); `seasontype` accepts `int` or `SeasonType`.
+- `today()`, `yesterday()`, `tomorrow()`
+- `on_date(d: date | str)` (`"YYYYMMDD"` or `datetime.date`)
+- `date_range(start: date | str, end: date | str)` - inclusive; fetches one day at a time via `on_date()` and merges `events`.
+- `live()` - calls `today()` and filters `events` where `status.type.state == "in"`.
+- `for_week(week_num: int, season: int | None = None)`
+
+Teams & schedules:
+- `teams()`, `team(team_id: str)`, `team_roster(team_id: str)`
+- `team_schedule(team_id: str, season: int | None = None, *, seasontype: int | SeasonType | None = None)`
+- `team_injuries(team_id: str)` (core API)
+
+Games, standings & league data:
+- `standings(season: int | None = None, group: str | int | None = None)`
+  `group` maps `"league" -> level=1`, `"conference" -> level=2`, `"division" -> level=3`, or passes a numeric group ID via `group=`.
+- `event(event_id: str)` - site API `/summary?event={event_id}`
+- `playbyplay(event_id: str)`, `box_score(event_id: str)` - aliases for `event(event_id)`
+- `news(limit: int | None = None)`
+- `injuries()`, `transactions(limit=None)`, `statistics(category=None)` (site API)
+- `athletes(limit=None)`, `athlete(athlete_id)`, `athlete_stats(athlete_id)` (web API)
+- `venues(limit=None)`, `franchises()`, `events(dates=None, limit=None)`, `positions()`, `leaders(category=None)`, `seasons(year=None)` (core API)
+
+## Sport classes & sport-specific methods
+
+- `NFL` (`football/nfl`): `draft(year=None)`, `depth_charts(team_id)`
+- `NBA` (`basketball/nba`), `MLB` (`baseball/mlb`), `NHL` (`hockey/nhl`): `draft(year=None)`, `free_agents()`, `transactions(limit=None)` (overrides `BaseSport.transactions` to use core API)
+- `WNBA` (`basketball/wnba`): `draft(year=None)`, `transactions(limit=None)` (core API)
+- `CFL` (`football/cfl`): `grey_cup(season=None)` (postseason scoreboard narrowed to final event by date)
+- `XFL` (`football/xfl`): `BaseSport` methods only
+- `NCAAF` (`football/college-football`): `scoreboard(..., conference: str | NCAAFConference | int | None = None)`, `rankings()`, `conferences()`, `recruiting(year=None)`
+- `NCAAB` (`basketball/mens-college-basketball`): `scoreboard(..., conference: str | NCAABConference | int | None = None)`, `rankings()`, `conferences()`, `bracket(season=None)`, `weeks(season: int, season_type: int = 2)`
+- `WomensNCAAB` (`basketball/womens-college-basketball`): `rankings()`, `bracket(season=None)`
+- `CollegeBaseball` (`baseball/college-baseball`): `rankings()`, `conferences()`
+- `Soccer(league: str = "epl", client=None)` (`soccer/{league}`):
+  90 friendly aliases covering 89 ESPN leagues (e.g. `epl`, `la_liga`, `bundesliga`, `serie_a`, `ligue_1`, `mls`, `champions_league`, `world_cup`); unknown strings pass through as raw ESPN league codes (e.g. `"eng.1"`).
+  Methods:
+  - `team_schedule(team_id, season=None, fixtures=False, *, seasontype=None)` - calls `soccer/all/teams/{team_id}/schedule` (`fixture="true"` when `fixtures=True`)
+  - `all_leagues_scoreboard(dates=None)` - calls `soccer/all/scoreboard`
+  - `table(season=None)` and `standings(season=None, group=None)` (`group` ignored)
+  - `transfers()` (core API)
+  - `Soccer.available_leagues() -> dict[str, str]`
+  - `Soccer.list_leagues(region: str | None = None) -> dict[str, str]` (filters by prefix like `"eng"`, `"esp"`, `"uefa"`, `"fifa"`)
+- `UFC` (`mma/ufc`): `rankings(division=None)`, `events(dates=None, limit=None)` (`dates` ignored), `event_details(event_id)`, `fighter(fighter_id)`
+- `Golf(tour: str = "pga", client=None)` (`golf/{tour}`):
+  Tours: `"pga"`, `"lpga"`, `"european"` (`"eur"`), `"champions"` (`"champ"`), or raw ESPN code.
+  Methods: `leaderboard(event_id=None)`, `rankings()`, `schedule(season=None)`, `player(player_id)`
+- `Racing(series: str = "f1", client=None)` (`racing/{series}`):
+  Series: `"f1"` / `"formula1"` (`"f1"`), `"nascar"` / `"nascar_cup"` (`"nascar"`), `"indycar"` (`"irl"`), or raw ESPN code.
+  Methods: `schedule(season=None)`, `results(event_id)`, `driver(driver_id)`, `Racing.available_series() -> dict[str, str]`
+- `Tennis(tour: str = "atp", client=None)` (`tennis/{tour}`):
+  Tours: `"atp"`, `"wta"`, or raw ESPN code.
+  Methods: `rankings()`, `schedule(season=None)`, `tournament(event_id)`, `player(player_id)`
+
+## Fantasy leagues
+
+```python
+FantasyLeague(
+    sport: str,                        # "ffl", "fba", "flb", "fhl"
+    league_id: int,
+    season: int,
+    swid: str | None = None,           # ESPN SWID cookie (private leagues)
+    espn_s2: str | None = None,        # ESPN espn_s2 cookie (private leagues)
+    client: ESPNClient | None = None,
+)
+```
+
+Convenience subclasses (same kwargs minus `sport`):
+`FantasyFootball` (`"ffl"`), `FantasyBasketball` (`"fba"`), `FantasyBaseball` (`"flb"`), `FantasyHockey` (`"fhl"`).
+
+Methods (all return `dict[str, Any]`):
+`info()`, `teams()`, `roster(team_id: int)`, `matchups(week: int | None = None)`, `standings()`, `free_agents(position: str | None = None)`, `draft()`, `transactions()`, `close()` (plus context manager).
+
+## Betting odds
+
+Dataclasses (`espn_sports_api.odds`):
+- `Spread(favorite, spread, favorite_odds, underdog_odds, provider)`
+- `Moneyline(home_team, away_team, home_odds, away_odds, provider)`
+- `Total(over_under, over_odds, under_odds, provider)`
+- `GameOdds(event_id, home_team, away_team, spread=None, moneyline=None, total=None)`
+
+`Odds` static methods:
+- `Odds.from_event(event: dict) -> GameOdds | None`
+- `Odds.from_scoreboard(scoreboard: dict) -> list[GameOdds]`
+- `Odds.spreads(scoreboard: dict) -> list[dict]` (`event_id`, `home`, `away`, `favorite`, `spread`, `provider`)
+- `Odds.moneylines(scoreboard: dict) -> list[dict]` (`event_id`, `home`, `away`, `home_odds`, `away_odds`, `provider`)
+- `Odds.totals(scoreboard: dict) -> list[dict]` (`event_id`, `home`, `away`, `over_under`, `over_odds`, `under_odds`, `provider`)
+
+## Data models & parsers
+
+Dataclasses in `espn_sports_api.models` (each implements `.from_dict(data)` and `__str__()`):
+- `Venue(id, name, city, state, country, capacity=None, indoor=False, grass=True)`
+- `Broadcast(network, market, language, region)`
+- `Weather(temperature, conditions, high_temp=None, low_temp=None)`
+- `Injury(athlete_id, athlete_name, team, position, status, injury_type, body_part, description, return_date=None)`
+- `Transaction(id, date, transaction_type, description, team, athlete_name=None)`
+- `Athlete(id, name, first_name, last_name, jersey=None, position=None, team=None, height=None, weight=None, age=None, college=None, birthplace=None, experience=None, headshot_url=None)`
+- `Team(id, name, abbreviation, location, nickname, color, alternate_color, logo_url=None, record="", standing="")`
+
+Response parsers:
+- `parse_injuries(response) -> list[Injury]` (handles both flat `items` and nested team `injuries` payloads)
+- `parse_transactions(response) -> list[Transaction]`
+- `parse_venues(response) -> list[Venue]`
+- `parse_athletes(response) -> list[Athlete]`
+- `parse_teams(response) -> list[Team]`
+
+## Constants & conference lookup
+
+- `SeasonType(IntEnum)`: `PRESEASON=1`, `REGULAR=2`, `POSTSEASON=3`, `OFFSEASON=4`
+- `NCAAFConference(IntEnum)`: `FBS=80`, `FCS=81`, `SEC=8`, `BIG_TEN=5`, `BIG_12=4`, `ACC=1`, `PAC_12=9`, `AAC=151`, `MOUNTAIN_WEST=17`, `SUN_BELT=37`, `MAC=15`, `CUSA=12`, `INDEPENDENT=18`, `IVY=22`
+- `NCAABConference(IntEnum)`: `SEC=3`, `BIG_TEN=7`, `BIG_12=8`, `ACC=2`, `PAC_12=21`, `BIG_EAST=4`, `AAC=62`, `MOUNTAIN_WEST=44`, `WCC=26`, `MVC=18`, `IVY=22`, `SOUTHERN=24`, `COLONIAL=10`, `HORIZON=48`, `MAAC=45`
+- `NFLDivision(IntEnum)`, `NBAConference(IntEnum)`, `MLBDivision(IntEnum)`
+- `Conferences.get(sport: str, name: str) -> int | None` (case-insensitive; spaces/hyphens normalized to underscores)
+- `Conferences.list_all(sport: str) -> dict[str, int]`
+
+## Exceptions
+
+All inherit from `ESPNApiError(message: str, status_code: int | None = None)`:
+- `ESPNNotFoundError` (`status_code=404`)
+- `ESPNRateLimitError` (`status_code=429`)
+- `ESPNServerError` (`status_code=5xx`)
+- `ESPNTimeoutError` (`status_code=None`)
+- `ESPNResponseError` (`status_code=None`; invalid JSON or unexpected CDN payload)
+
+## Environment variables & caveats
+
+- Environment variables: none. All configuration is passed directly to `ESPNClient` or `FantasyLeague`.
+- Unofficial API: ESPN's public endpoints are undocumented and occasionally change fields or return HTTP 403 to cloud/CI IP ranges.
+- `date_range()` makes one HTTP request per day in the range.
+- `playbyplay()` and `box_score()` currently both return the full `event()` summary response.
+- In `FantasyLeague`, setting `swid` and `espn_s2` mutates cookies on `self.client.session` (relevant if sharing an `ESPNClient` across leagues).

@@ -7,332 +7,122 @@
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/fenneh/espn-sports-api/blob/main/examples/notebooks/explore_sports_data.ipynb)
 [![Deepnote](https://deepnote.com/buttons/launch-in-deepnote-small.svg)](https://deepnote.com/launch?url=https://github.com/fenneh/espn-sports-api/blob/main/examples/notebooks/explore_sports_data.ipynb)
 
-Python client for ESPN's public API. No authentication required for most endpoints.
+A Python client for ESPN's public sports APIs. Its only dependency is `requests`, and you don't need an API key for any of the public endpoints (only private fantasy leagues need ESPN cookies).
 
-## Installation
+Responses come back as the raw JSON dicts ESPN returns, with a few optional dataclass parsers and odds helpers included if you'd rather not dig through nested dicts yourself.
 
 ```bash
 uv add espn-sports-api
-```
-
-or with pip:
-
-```bash
+# or
 pip install espn-sports-api
 ```
 
-## Quick Start
-
 ```python
-from espn_sports_api import NFL, NBA, Soccer, SeasonType, quick_scores
+from espn_sports_api import NFL, NBA, Soccer, quick_scores
 
-# One-liner for today's scores
+# Today's scores in one line
 scores = quick_scores("nba")
 
-# Get today's NFL scores
+# Or use a sport class directly
 nfl = NFL()
-scores = nfl.today()
+today = nfl.today()
 
-# Get NBA team roster
 nba = NBA()
 roster = nba.team_roster("lal")
 
-# Get Premier League table
 epl = Soccer(league="epl")
 table = epl.standings()
 ```
 
-## Supported Sports
+## Supported sports
 
-| Sport | Class | Leagues |
-|-------|-------|---------|
+| Sport | Classes | Coverage |
+|-------|---------|----------|
 | Football | `NFL`, `NCAAF`, `CFL`, `XFL` | NFL, College Football, CFL, XFL |
 | Basketball | `NBA`, `NCAAB`, `WomensNCAAB`, `WNBA` | NBA, College Basketball, WNBA |
 | Baseball | `MLB`, `CollegeBaseball` | MLB, College Baseball |
 | Hockey | `NHL` | NHL |
-| Soccer | `Soccer` | 90+ leagues worldwide |
+| Soccer | `Soccer` | 89 leagues via friendly aliases (or any raw ESPN code like `eng.1`) |
 | MMA | `UFC` | UFC |
-| Golf | `Golf` | PGA, LPGA, European Tour |
+| Golf | `Golf` | PGA, LPGA, European Tour, Champions |
 | Racing | `Racing` | F1, NASCAR, IndyCar |
 | Tennis | `Tennis` | ATP, WTA |
+| Fantasy | `FantasyFootball`, `FantasyBasketball`, `FantasyBaseball`, `FantasyHockey` | Public and private ESPN fantasy leagues |
 
-## Common Methods
+## Everyday usage
 
-All sport classes share these methods:
-
-```python
-# Scoreboard with filtering
-sport.scoreboard(dates="20240115")  # By date
-sport.scoreboard(season=2024, week=10)  # By season/week
-sport.scoreboard(seasontype=SeasonType.POSTSEASON)  # or raw int: 1=pre, 2=reg, 3=post
-
-# Teams
-sport.teams()  # All teams
-sport.team("NYY")  # Team details
-sport.team_roster("NYY")  # Team roster
-sport.team_schedule("NYY")  # Team schedule
-sport.team_injuries("NYY")  # Team injuries
-
-# League-wide data
-sport.injuries()  # All injuries
-sport.transactions()  # Trades, signings, IR moves
-sport.statistics()  # League statistics
-sport.leaders()  # Statistical leaders
-sport.venues()  # Stadium information
-sport.franchises()  # Franchise data
-sport.events()  # All games
-sport.positions()  # All positions
-
-# Other
-sport.standings()  # Standings
-sport.news()  # News articles
-sport.event("401547417")  # Game details
-sport.playbyplay("401547417")  # Play-by-play data
-sport.athlete("12345")  # Athlete profile
-sport.athlete_stats("12345")  # Athlete statistics
-sport.seasons(2024)  # Season information
-
-# Date convenience methods
-sport.today()  # Today's games
-sport.yesterday()  # Yesterday's games
-sport.tomorrow()  # Tomorrow's games
-sport.live()  # In-progress games only
-sport.on_date(date(2024, 12, 25))  # Games on specific date
-sport.date_range(start, end)  # Games in date range
-sport.for_week(10, season=2024)  # Games for specific week
-```
-
-## Soccer fixtures
+Every sport class inherits a common set of methods: `scoreboard()`, `today()`, `yesterday()`, `tomorrow()`, `on_date()`, `date_range()`, `live()`, `for_week()`, `standings()`, `teams()`, `team()`, `team_roster()`, `team_schedule()`, `injuries()`, `event()`, and `news()`.
 
 ```python
 from datetime import date
-from espn_sports_api import Soccer
+from espn_sports_api import NCAAF, NCAAFConference, NFL, SeasonType, Soccer
 
+# Filter scoreboards by week, season type, or college conference
+nfl = NFL()
+playoffs = nfl.scoreboard(season=2024, seasontype=SeasonType.POSTSEASON)
+
+ncaaf = NCAAF()
+sec_games = ncaaf.scoreboard(conference="SEC")
+big_ten = ncaaf.scoreboard(conference=NCAAFConference.BIG_TEN)
+
+# Soccer fixtures and date ranges
 epl = Soccer(league="epl")
-matches = epl.on_date(date(2026, 10, 10))
 weekend = epl.date_range(date(2026, 10, 10), date(2026, 10, 12))
 arsenal = epl.team_schedule("359", fixtures=True)
 ```
 
-Scoreboard events include kick-off dates, match status, scores and goal details.
-If ESPN blocks a soccer scoreboard request with HTTP 403, the client retries
-through ESPN's CDN and returns the same scoreboard structure. Other HTTP errors
-are raised normally. Failed requests are not cached as empty match days.
+`date_range()` fetches one day at a time and stitches the events together because ESPN's scoreboard endpoint stopped accepting `YYYYMMDD-YYYYMMDD` ranges reliably.
 
-## College Conference Filtering
+If ESPN blocks a soccer scoreboard request with a 403, the client automatically retries via ESPN's CDN and returns the same scoreboard shape. Other HTTP errors raise as normal, and failed responses are never cached.
 
-Filter college sports by conference:
+## Odds and models
 
-```python
-from espn_sports_api import NCAAF, NCAAB, NCAAFConference, Conferences
-
-# By string name
-ncaaf = NCAAF()
-sec_games = ncaaf.scoreboard(conference="SEC")
-big_ten = ncaaf.scoreboard(conference="Big Ten")
-
-# By enum (type-safe)
-ncaab = NCAAB()
-games = ncaab.scoreboard(conference=NCAABConference.BIG_EAST)
-
-# Lookup conference IDs
-Conferences.get("ncaaf", "SEC")  # Returns 8
-Conferences.get("ncaab", "Big Ten")  # Returns 7
-Conferences.list_all("ncaaf")  # All NCAAF conferences
-```
-
-## Betting Odds
-
-Extract odds from scoreboard responses:
+Scoreboards include betting lines when available, and `Odds` pulls them out into simple dataclasses or dicts. There are also parsers (`parse_teams`, `parse_injuries`, `parse_transactions`, `parse_venues`, `parse_athletes`) for turning common responses into dataclasses, plus fantasy league classes (`FantasyFootball`, `FantasyBasketball`, `FantasyBaseball`, `FantasyHockey`).
 
 ```python
-from espn_sports_api import NFL, Odds
+from espn_sports_api import FantasyFootball, NFL, Odds, parse_injuries
 
 nfl = NFL()
-scoreboard = nfl.scoreboard()
+for game in Odds.from_scoreboard(nfl.scoreboard()):
+    print(f"{game.away_team} @ {game.home_team}", game.spread, game.total)
 
-# Get all odds
-all_odds = Odds.from_scoreboard(scoreboard)
-for game in all_odds:
-    print(f"{game.away_team} @ {game.home_team}")
-    if game.spread:
-        print(f"  Spread: {game.spread.favorite} {game.spread.spread}")
-    if game.moneyline:
-        print(f"  ML: {game.moneyline.home_odds}/{game.moneyline.away_odds}")
-    if game.total:
-        print(f"  O/U: {game.total.over_under}")
+for injury in parse_injuries(nfl.injuries())[:5]:
+    print(injury)
 
-# Or get specific data
-spreads = Odds.spreads(scoreboard)
-moneylines = Odds.moneylines(scoreboard)
-totals = Odds.totals(scoreboard)
-```
-
-## Data Models
-
-Parse API responses into dataclasses:
-
-```python
-from espn_sports_api import NFL, parse_injuries, parse_teams
-
-nfl = NFL()
-
-# Parse injuries - models have readable __str__ methods
-injury_response = nfl.injuries()
-injuries = parse_injuries(injury_response)
-for injury in injuries:
-    print(injury)  # "John Doe (QB, Patriots): Questionable - Ankle"
-
-# Parse teams
-teams_response = nfl.teams()
-teams = parse_teams(teams_response)
-for team in teams:
-    print(f"{team.name} ({team.abbreviation})")
-```
-
-Available models: `Venue`, `Broadcast`, `Weather`, `Injury`, `Transaction`, `Athlete`, `Team`
-
-## Soccer Leagues
-
-90+ leagues supported:
-
-```python
-from espn_sports_api import Soccer
-
-# Major leagues
-epl = Soccer(league="epl")
-la_liga = Soccer(league="la_liga")
-bundesliga = Soccer(league="bundesliga")
-serie_a = Soccer(league="serie_a")
-ligue_1 = Soccer(league="ligue_1")
-mls = Soccer(league="mls")
-
-# Cups and competitions
-champions_league = Soccer(league="champions_league")
-europa_league = Soccer(league="europa_league")
-fa_cup = Soccer(league="fa_cup")
-copa_libertadores = Soccer(league="copa_libertadores")
-world_cup = Soccer(league="world_cup")
-
-# International
-liga_mx = Soccer(league="liga_mx")
-eredivisie = Soccer(league="eredivisie")
-scottish_premiership = Soccer(league="scottish_premiership")
-j_league = Soccer(league="j_league")
-
-# All available leagues
-print(Soccer.available_leagues())
-
-# Filter leagues by region
-print(Soccer.list_leagues("eng"))  # English leagues only
-
-# Cross-league scoreboard
-all_scores = Soccer().all_leagues_scoreboard(dates="20240115")
-```
-
-## Racing
-
-```python
-from espn_sports_api import Racing
-
-f1 = Racing(series="f1")
-nascar = Racing(series="nascar")
-indycar = Racing(series="indycar")
-
-standings = f1.standings()
-schedule = f1.schedule(season=2024)
-```
-
-## Fantasy Leagues
-
-```python
-from espn_sports_api import FantasyFootball
-
-# Public league
+# Public fantasy league (pass swid and espn_s2 for private leagues)
 league = FantasyFootball(league_id=123456, season=2024)
-
-# Private league (requires cookies)
-league = FantasyFootball(
-    league_id=123456, season=2024, swid="{YOUR-SWID}", espn_s2="YOUR_ESPN_S2_COOKIE"
-)
-
-teams = league.teams()
-matchups = league.matchups(week=1)
 standings = league.standings()
 ```
 
-## Caching
+## Caching and errors
 
-Enable response caching for faster repeated requests:
+Pass a shared `ESPNClient` if you want response caching or custom timeouts. Caching is off by default; set `cache_ttl` for an in-memory cache, and add `cache_dir` to keep it on disk between runs.
 
 ```python
-from espn_sports_api import ESPNClient, NFL
 from pathlib import Path
+from espn_sports_api import ESPNClient, NFL
 
-# Memory cache with 5-minute TTL
-client = ESPNClient(cache_ttl=300)
-nfl = NFL(client=client)
-
-# First request hits the API
-scores = nfl.scoreboard()  # ~300ms
-
-# Second request uses cache
-scores = nfl.scoreboard()  # ~0ms
-
-# Clear cache when needed
-client.clear_cache()
-
-# Disk cache for persistence across sessions
-client = ESPNClient(cache_ttl=3600, cache_dir=Path("./cache"))
-```
-
-## Context Manager
-
-```python
-with NFL() as nfl:
+client = ESPNClient(cache_ttl=300, cache_dir=Path("./cache"))
+with NFL(client=client) as nfl:
     scores = nfl.scoreboard()
 ```
 
+GET requests retry up to 3 times with backoff on 429 and 5xx responses (pass `retries=0` to disable). Errors raise typed exceptions under `ESPNApiError`: `ESPNNotFoundError` (404), `ESPNRateLimitError` (429), `ESPNServerError` (5xx), `ESPNTimeoutError`, and `ESPNResponseError`.
+
+Worth knowing up front: these are ESPN's unofficial public endpoints, so ESPN changes fields now and then and tends to return 403s to cloud and CI IP ranges.
+
 ## Examples
 
-See the [examples/](examples/) directory for scripts and an interactive notebook:
+Runnable scripts and an exploratory notebook live in [`examples/`](examples/):
 
 ```bash
 python examples/scripts/nfl_example.py
 python examples/scripts/soccer_epl_example.py
 ```
 
-## Error Handling
+## Docs & links
 
-All API errors raise typed exceptions:
+- [`llms.txt`](llms.txt) - full Python API, sport-specific methods, models, constants, and endpoint reference (written for agents, or if you just want the dry reference)
+- [`AGENTS.md`](AGENTS.md) - repo layout, invariants, and dev commands for coding agents working in here
 
-```python
-from espn_sports_api import NFL, ESPNNotFoundError, ESPNRateLimitError, ESPNTimeoutError
-
-nfl = NFL()
-try:
-    nfl.athlete("invalid_id")
-except ESPNNotFoundError:
-    print("Athlete not found")
-except ESPNRateLimitError:
-    print("Rate limited, back off")
-except ESPNTimeoutError:
-    print("Request timed out")
-```
-
-Exception hierarchy: `ESPNApiError` (base) > `ESPNNotFoundError`, `ESPNRateLimitError`, `ESPNServerError`, `ESPNTimeoutError`, `ESPNResponseError`.
-
-Automatic retries (3x with backoff) are enabled by default for 429 and 5xx responses.
-
-## API Reference
-
-ESPN's public API doesn't require authentication. Base URLs:
-
-- `site.api.espn.com` - Scoreboards, teams, standings, news, injuries, transactions
-- `sports.core.api.espn.com` - Athletes, venues, franchises, events, leaders
-- `site.web.api.espn.com` - Athlete statistics
-- `lm-api-reads.fantasy.espn.com` - Fantasy leagues
-
-## License
-
-MIT
+MIT licensed. See [`LICENSE`](LICENSE).
